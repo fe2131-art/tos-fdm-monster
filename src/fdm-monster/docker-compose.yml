@@ -1,0 +1,139 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # FDM Monster 2.1.2 is a self-hosted 3D
+    # printer farm manager in one container on
+    # your TerraMaster NAS: a web UI at
+    # http://<NAS>:18994/ that watches and
+    # controls many printers from one grid,
+    # with drag-and-drop GCode printing, batch
+    # printing, maintenance mode and print
+    # queues. Packaged unmodified from the
+    # upstream author's official Docker Hub
+    # image fdmmonster/fdm-monster:2.1.2,
+    # version-pinned for amd64 and arm64
+    # (verified from the Docker Hub API), not
+    # latest and not the separate mDNS build.
+    # One container with an embedded SQLite
+    # database; no external database or service
+    # is needed. Licence: AGPL-3.0 (upstream
+    # LICENSE bundled verbatim as
+    # upstream-LICENSE.txt). FDM Monster is a
+    # trademark of its owner and the name is
+    # not used to endorse this package.
+    # Printer prerequisite, stated plainly:
+    # this app does not drive a printer
+    # directly and does not slice models. Each
+    # printer must already run OctoPrint on
+    # your LAN (Moonraker/Klipper, PrusaLink
+    # and Bambu Lab LAN mode are experimental
+    # upstream and off until you enable them
+    # in settings). You add each printer with
+    # its LAN address and API key. With no
+    # printer connected yet, the first-time
+    # setup wizard and the empty grid still
+    # work, so you can claim the admin account
+    # first and add printers afterwards.
+    image: fdmmonster/fdm-monster:2.1.2
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # One mount: the whole app data folder is
+    # /app/media inside the container. It holds
+    # the SQLite database (database/ inside
+    # it), uploaded GCode files, logs, the
+    # downloaded web client bundle and the
+    # process manager state. Privacy: user
+    # accounts, printer addresses and API
+    # keys, print history and uploaded files
+    # live only in this folder; whoever can
+    # read the folder or its backups can read
+    # them, and deleting the folder deletes
+    # them. Back the folder up as a whole.
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__:/app/media
+    # Web UI and REST API share this one
+    # published port: http://<NAS>:18994/
+    # (4000 inside the container). Plain HTTP.
+    # Authentication: no fixed or default
+    # credential is packaged and demo mode is
+    # off. On first start, open
+    # http://<NAS>:18994/ promptly and finish
+    # the first-time setup wizard: it creates
+    # the root administrator account with a
+    # username and password you choose. Until
+    # you do, anyone who can reach the port
+    # could claim that account, so claim it
+    # immediately after installing. In the
+    # wizard keep login required and public
+    # registration off (both are the upstream
+    # defaults); afterwards the administrator
+    # creates further users. Keep port 18994
+    # on a trusted LAN only; never expose it
+    # to the internet or forward it through
+    # your router. Whoever controls this app
+    # can start prints on every connected
+    # printer, so treat the port accordingly.
+    ports:
+      - "18994:4000"
+    # MEDIA_PATH and DATABASE_PATH keep every
+    # write inside the app data folder above;
+    # HOME and PM2_HOME do the same for the
+    # bundled process manager. The Swagger API
+    # documentation endpoint is disabled. No
+    # demo account, JWT secret, API token or
+    # other credential is configured, and this
+    # file contains no secret: the JWT signing
+    # secret is generated randomly on first
+    # start and stored in the database.
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - SERVER_PORT=4000
+      - NODE_ENV=production
+      - MEDIA_PATH=/app/media
+      - DATABASE_PATH=/app/media/database
+      - HOME=/app/media
+      - PM2_HOME=/app/media/.pm2
+      - DISABLE_SWAGGER_OPENAPI=true
+    # Runs as the unprivileged user 1000:1000
+    # (the node user in the official image);
+    # no root phase. Everything the server
+    # writes is inside /app/media (the app
+    # data folder above), and it listens on
+    # the unprivileged port 4000, so no root
+    # operation is needed. The app data folder
+    # must be writable by this user. No
+    # privileged mode, host networking or
+    # devices are used; printers are reached
+    # over the LAN like any other client.
+    user: "1000:1000"
+    # Healthcheck probes the web UI root with
+    # curl, which the official image ships.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:4000/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    # Third-party API disclosure: on first
+    # start the server contacts GitHub
+    # (api.github.com) to download its web
+    # client bundle into the app data folder
+    # and to check the latest upstream server
+    # release; no account data is sent. After
+    # that it contacts only the printers you
+    # add (OctoPrint, or Moonraker, PrusaLink
+    # or Bambu Lab in LAN mode if you enable
+    # those experimental integrations),
+    # including their camera streams, using
+    # the API keys you enter. Anonymous
+    # diagnostics (Sentry error reports) are
+    # off by default and are sent to Sentry
+    # only if you enable them in settings.
+    # Nothing is sent to this package's
+    # publisher.
+
+x-app-meta:
+  web:
+    port: 18994
+    protocol: http
